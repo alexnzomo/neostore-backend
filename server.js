@@ -486,79 +486,6 @@ app.post(
   }
 );
 
-// ---------- Paystack: initialize order payment ----------
-app.post('/api/paystack/initialize-order', protect, async (req, res) => {
-  const { orderId } = req.body;
-  if (!orderId) {
-    return res.status(400).json({ error: 'orderId required' });
-  }
-
-  try {
-    const order = await Order.findById(orderId);
-    if (!order) return res.status(404).json({ error: 'Order not found' });
-    if (order.customerId.toString() !== req.user._id.toString()) {
-      return res.status(403).json({ error: 'Order does not belong to you' });
-    }
-    if (!['pending', 'payment_failed'].includes(order.paymentStatus)) {
-      return res.status(400).json({ error: `Order cannot accept payment (status: ${order.paymentStatus})` });
-    }
-
-    // Paystack kill switch
-    const psSetting = await Settings.findOne({ key: 'paystack_enabled' });
-    if (psSetting && psSetting.value !== 'true') {
-      return res.status(400).json({ error: 'Card payments are currently disabled.' });
-    }
-
-    const isDeposit = ['paystack_deposit'].includes(order.paymentMethod);
-    const expectedAmount = isDeposit
-      ? Math.round(order.totalKES * ((order.depositPercentage || 0) / 100))
-      : (order.remainingBalance > 0 ? order.remainingBalance : order.totalKES);
-
-    if (expectedAmount < 50) {
-      return res.status(400).json({ error: 'Minimum Paystack payment is KES 50.' });
-    }
-
-    const reference = `ORDER-${order._id}-${Date.now()}`;
-    const FRONTEND_URL = process.env.FRONTEND_URL || 'https://www.mwechestore.com';
-
-    const paystackRes = await axios.post(
-      'https://api.paystack.co/transaction/initialize',
-      {
-        email: req.user.email,
-        amount: Math.round(expectedAmount * 100),
-        currency: 'KES',
-        reference,
-        callback_url: `${FRONTEND_URL}/confirmation.html?paystack=success&orderId=${order._id}`,
-        metadata: {
-          type: 'order',
-          orderId: order._id.toString(),
-          userId: req.user._id.toString()
-        }
-      },
-      {
-        headers: {
-          Authorization: `Bearer ${process.env.PAYSTACK_SECRET_KEY}`,
-          'Content-Type': 'application/json'
-        }
-      }
-    );
-
-    if (!paystackRes.data || !paystackRes.data.status) {
-      console.error('Paystack order init failed:', paystackRes.data);
-      return res.status(502).json({ error: 'Failed to initialize Paystack payment' });
-    }
-
-    res.json({
-      success: true,
-      authorizationUrl: paystackRes.data.data.authorization_url,
-      reference
-    });
-  } catch (err) {
-    console.error('Paystack order init error:', err.response?.data || err.message);
-    res.status(502).json({ error: 'Paystack unavailable. Please try again or use M-Pesa.' });
-  }
-});
-
 // ---------- JSON parser (after webhook) ----------
 app.use(express.json({ limit: '1mb' }));
 
@@ -1083,6 +1010,80 @@ app.post('/api/mpesa/callback', async (req, res) => {
   } catch (error) {
     console.error('M-Pesa callback error:', error);
     res.status(500).json({ ResultCode: 1, ResultDesc: 'Internal server error' });
+  }
+});
+
+
+// ---------- Paystack: initialize order payment ----------
+app.post('/api/paystack/initialize-order', protect, async (req, res) => {
+  const { orderId } = req.body;
+  if (!orderId) {
+    return res.status(400).json({ error: 'orderId required' });
+  }
+
+  try {
+    const order = await Order.findById(orderId);
+    if (!order) return res.status(404).json({ error: 'Order not found' });
+    if (order.customerId.toString() !== req.user._id.toString()) {
+      return res.status(403).json({ error: 'Order does not belong to you' });
+    }
+    if (!['pending', 'payment_failed'].includes(order.paymentStatus)) {
+      return res.status(400).json({ error: `Order cannot accept payment (status: ${order.paymentStatus})` });
+    }
+
+    // Paystack kill switch
+    const psSetting = await Settings.findOne({ key: 'paystack_enabled' });
+    if (psSetting && psSetting.value !== 'true') {
+      return res.status(400).json({ error: 'Card payments are currently disabled.' });
+    }
+
+    const isDeposit = ['paystack_deposit'].includes(order.paymentMethod);
+    const expectedAmount = isDeposit
+      ? Math.round(order.totalKES * ((order.depositPercentage || 0) / 100))
+      : (order.remainingBalance > 0 ? order.remainingBalance : order.totalKES);
+
+    if (expectedAmount < 50) {
+      return res.status(400).json({ error: 'Minimum Paystack payment is KES 50.' });
+    }
+
+    const reference = `ORDER-${order._id}-${Date.now()}`;
+    const FRONTEND_URL = process.env.FRONTEND_URL || 'https://www.mwechestore.com';
+
+    const paystackRes = await axios.post(
+      'https://api.paystack.co/transaction/initialize',
+      {
+        email: req.user.email,
+        amount: Math.round(expectedAmount * 100),
+        currency: 'KES',
+        reference,
+        callback_url: `${FRONTEND_URL}/confirmation.html?paystack=success&orderId=${order._id}`,
+        metadata: {
+          type: 'order',
+          orderId: order._id.toString(),
+          userId: req.user._id.toString()
+        }
+      },
+      {
+        headers: {
+          Authorization: `Bearer ${process.env.PAYSTACK_SECRET_KEY}`,
+          'Content-Type': 'application/json'
+        }
+      }
+    );
+
+    if (!paystackRes.data || !paystackRes.data.status) {
+      console.error('Paystack order init failed:', paystackRes.data);
+      return res.status(502).json({ error: 'Failed to initialize Paystack payment' });
+    }
+
+    res.json({
+      success: true,
+      authorizationUrl: paystackRes.data.data.authorization_url,
+      reference
+    });
+  } catch (err) {
+    console.error('Paystack order init error:', err.response?.data || err.message);
+    res.status(502).json({ error: 'Paystack unavailable. Please try again or use M-Pesa.' });
   }
 });
 

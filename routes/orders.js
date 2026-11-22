@@ -603,6 +603,11 @@ router.post(
       if (['wallet', 'wallet_deposit'].includes(paymentMethod) && !(await isMethodEnabled('wallet_enabled'))) {
         return res.status(400).json({ error: 'Wallet payments are currently disabled. Please choose another method.' });
       }
+
+      if (['paystack', 'paystack_deposit'].includes(paymentMethod) && !(await isMethodEnabled('paystack_enabled'))) {
+        return res.status(400).json({ error: 'Card payments via Paystack are currently disabled. Please choose another method.' });
+      }
+
       // ===== END KILL SWITCHES =====
 
       const orderId = await Order.getNextOrderId();
