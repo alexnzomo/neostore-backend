@@ -610,6 +610,30 @@ router.post(
 
       // ===== END KILL SWITCHES =====
 
+      // ===== DEPOSIT PERCENTAGE ENFORCEMENT =====
+      // The frontend slider enforces a minimum, but the frontend is not the
+      // security boundary. Any client can send depositPercentage: 1. Enforce
+      // the admin-configured minimum here, server-side.
+      let effectiveDepositPercentage = 0;
+      const isDepositOrder = ['card_deposit', 'mpesa_deposit', 'wallet_deposit', 'paystack_deposit'].includes(paymentMethod);
+
+      if (isDepositOrder) {
+        const depositSetting = await Settings.findOne({ key: 'deposit_percentage' });
+        const minDepositPct = depositSetting ? Number(depositSetting.value) : 30;
+        const safeMin = (minDepositPct > 0 && minDepositPct <= 100) ? minDepositPct : 30;
+
+        const requested = Number(depositPercentage);
+        // Clamp: never below the admin minimum, never above 100.
+        // If the client sent nothing, use the minimum.
+        if (Number.isFinite(requested) && requested > 0) {
+          effectiveDepositPercentage = Math.min(100, Math.max(safeMin, requested));
+        } else {
+          effectiveDepositPercentage = safeMin;
+        }
+      }
+      // Non-deposit orders stay at 0 — they don't use this field.
+      // ===== END DEPOSIT ENFORCEMENT =====
+
       const orderId = await Order.getNextOrderId();
       const newOrder = new Order({
         orderId,
@@ -630,7 +654,7 @@ router.post(
         paymentMethod,
         depositPaid,
         balanceDue,
-        depositPercentage: depositPercentage || 0,
+        depositPercentage: effectiveDepositPercentage,
         assignedAgentId: null,
         cashCollected: 0,
         remainingBalance: balanceDue,
