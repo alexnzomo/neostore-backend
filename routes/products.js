@@ -75,9 +75,10 @@ async function initiateMpesaPayment(phoneNumber, amount, orderId) {
 router.get('/', async (req, res) => {
   try {
     console.log('Products route called with query:', req.query);
-    const { category, minPrice, maxPrice, search, sponsored } = req.query;
+    const { category, subCategory, minPrice, maxPrice, search, sponsored } = req.query;
     let filter = { isDeleted: { $ne: true } };
     if (category && category !== 'all') filter.category = category;
+    if (subCategory) filter.subCategory = subCategory;
     if (sponsored === 'true') filter.sponsored = true;
     if (search) filter.name = { $regex: search, $options: 'i' };
     if (minPrice || maxPrice) {
@@ -149,6 +150,7 @@ router.post('/', protect, allowRoles('vendor', 'admin', 'owner'), [
   body('shippingFee').isFloat({ min: 0 }).withMessage('Shipping fee must be positive'),
   body('imageUrl').isURL({ protocols: ['http', 'https'], require_protocol: true }).withMessage('Invalid image URL (http/https only)'),
   body('category').trim().notEmpty().withMessage('Category is required'),
+  body('subCategory').optional({ values: 'null' }).trim().isLength({ max: 100 }).withMessage('Sub-category too long'),
   body('brand').optional().trim().isLength({ max: 100 }).withMessage('Brand too long'), 
   body('commissionOverride').optional({ values: 'null' }).isFloat({ min: 0, max: 100 }).withMessage('Commission must be between 0 and 100'),
 ], async (req, res) => {
@@ -168,6 +170,7 @@ router.post('/', protect, allowRoles('vendor', 'admin', 'owner'), [
       shippingFee,
       imageUrl,
       category,
+      subCategory: req.body.subCategory || null,      
       brand: req.body.brand || null,
       vendorId: req.user._id,
       vendorName: req.user.fullName,
@@ -199,6 +202,7 @@ router.put('/:id', protect,
     body('shippingFee').optional().isFloat({ min: 0 }).withMessage('Shipping fee must be positive'),
     body('imageUrl').optional().isURL({ protocols: ['http', 'https'], require_protocol: true }).withMessage('Invalid image URL (http/https only)'),
     body('category').optional().trim().notEmpty(),
+    body('subCategory').optional({ values: 'null' }).trim().isLength({ max: 100 }).withMessage('Sub-category too long'),    
     body('brand').optional().trim().isLength({ max: 100 }).withMessage('Brand too long'),
     body('commissionOverride').optional({ values: 'null' }).isFloat({ min: 0, max: 100 }).withMessage('Commission must be between 0 and 100'),
     body('sponsored').optional().isBoolean(),
@@ -222,6 +226,7 @@ router.put('/:id', protect,
       if (req.body.shippingFee !== undefined) product.shippingFee = req.body.shippingFee;
       if (req.body.imageUrl !== undefined) product.imageUrl = req.body.imageUrl;
       if (req.body.category !== undefined) product.category = req.body.category;
+      if (req.body.subCategory !== undefined) product.subCategory = req.body.subCategory;
       if (req.body.brand !== undefined) product.brand = req.body.brand;
       if (req.body.commissionOverride !== undefined) product.commissionOverride = req.body.commissionOverride;
       if (req.body.sponsored !== undefined) product.sponsored = req.body.sponsored;

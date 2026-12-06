@@ -10,6 +10,7 @@ const productSchema = new mongoose.Schema({
   shippingFee: { type: Number, required: true, default: 100, min: 0 }, // KES
   imageUrl: { type: String, required: true },
   category: { type: String, required: true },
+  subCategory: { type: String, default: null, index: true },
   brand: { type: String, default: null },
   volumeCategory: {
     type: String,

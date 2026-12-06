@@ -32,10 +32,25 @@ router.post('/',
       return res.status(400).json({ errors: errors.array() });
     }
     try {
-      const { name, commission } = req.body;
+      const { name, commission, subCategories } = req.body;
       const existing = await Category.findOne({ name });
       if (existing) return res.status(400).json({ error: 'Category already exists' });
-      const category = new Category({ name, commission });
+
+      // Validate subCategories if provided
+      let cleanSubs = [];
+      if (subCategories !== undefined) {
+        if (!Array.isArray(subCategories)) {
+          return res.status(400).json({ error: 'subCategories must be an array' });
+        }
+        cleanSubs = Array.from(new Set(
+          subCategories
+            .filter(s => typeof s === 'string')
+            .map(s => s.trim())
+            .filter(s => s.length > 0 && s.length <= 100)
+        ));
+      }
+
+      const category = new Category({ name, commission, subCategories: cleanSubs });
       await category.save();
       res.status(201).json(category);
     } catch (err) {
@@ -74,6 +89,19 @@ router.put('/:id',
       }
       
       if (commission !== undefined) category.commission = commission;
+
+      if (subCategories !== undefined) {
+        if (!Array.isArray(subCategories)) {
+          return res.status(400).json({ error: 'subCategories must be an array' });
+        }
+        category.subCategories = Array.from(new Set(
+          subCategories
+            .filter(s => typeof s === 'string')
+            .map(s => s.trim())
+            .filter(s => s.length > 0 && s.length <= 100)
+        ));
+      }
+
       category.updatedAt = Date.now();
       
       await category.save();
