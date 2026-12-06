@@ -79,8 +79,10 @@ async function createSettlementsForOrder(order) {
 
   const isPickup = order.deliveryInfo.type === 'pickup';
   const agentEarnings = order.assignedAgentId ? agentFee : 0;
-  // Station gets paid for handling the package, regardless of pickup or door delivery
-  const stationEarnings = stationFee;
+  // Station earnings only apply to pickup orders.
+  // For door-delivery orders there is no station involved, so the fee must be 0
+  // (otherwise it's booked with stationId: null and can never be paid out).
+  const stationEarnings = isPickup ? stationFee : 0;
 
   const settlements = [];
   for (const vendorId in vendorMap) {
