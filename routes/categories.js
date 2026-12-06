@@ -76,7 +76,7 @@ router.put('/:id',
       return res.status(400).json({ errors: errors.array() });
     }
     try {
-      const { name, commission } = req.body;
+      const { name, commission, subCategories } = req.body;
       const category = await Category.findById(req.params.id);
       if (!category) return res.status(404).json({ error: 'Category not found' });
       
