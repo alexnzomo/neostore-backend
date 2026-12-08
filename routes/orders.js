@@ -1317,13 +1317,25 @@ router.put(
         });
       }
 
-      // If fully paid, transition payment status
+      // If balance reaches zero, only promote to 'fully_paid' when the
+      // payment is verified. Cash is auto-verified (set above in the update);
+      // manual M-Pesa and bank transfer stay 'pending' until an admin approves
+      // via PUT /:id/verify-manual-payment.
       if (updatedOrder.remainingBalance === 0) {
-        await Order.updateOne(
-          { _id: updatedOrder._id, remainingBalance: 0, paymentStatus: { $ne: 'fully_paid' } },
-          { $set: { paymentStatus: 'fully_paid', updatedAt: Date.now() } }
-        );
-        updatedOrder.paymentStatus = 'fully_paid';
+        if (updatedOrder.manualPaymentVerificationStatus === 'verified') {
+          await Order.updateOne(
+            { _id: updatedOrder._id, remainingBalance: 0, paymentStatus: { $ne: 'fully_paid' } },
+            { $set: { paymentStatus: 'fully_paid', updatedAt: Date.now() } }
+          );
+          updatedOrder.paymentStatus = 'fully_paid';
+        } else {
+          // Leave paymentStatus as-is ('pending' typically).
+          // Admin will finalize it in verify-manual-payment.
+          console.log(
+            `ℹ️ Order ${updatedOrder.orderId} balance cleared but manual verification is pending — ` +
+            `paymentStatus not promoted to 'fully_paid' yet.`
+          );
+        }
       }
 
       // Reassign `order` so the downstream code (CashRecord, settlements,
@@ -1405,6 +1417,15 @@ router.put(
       order.manualPaymentVerificationStatus = verified ? 'verified' : 'rejected';
       order.manualPaymentVerifiedBy = req.user._id;
       order.manualPaymentVerifiedAt = new Date();
+
+      // If the order balance had reached zero but paymentStatus was held back
+      // pending verification, promote it now — an admin has confirmed the payment.
+      if (verified && order.remainingBalance === 0 && order.paymentStatus !== 'fully_paid') {
+        order.paymentStatus = 'fully_paid';
+      }
+
+      // Save first so the settlement calculation sees the updated verification status
+      await order.save();
 
       // ✅ If verified and fully paid/delivered, trigger settlements NOW
       if (verified && order.paymentStatus === 'fully_paid' && order.deliveryStatus === 'delivered') {

@@ -27,7 +27,7 @@ exports.protect = async (req, res, next) => {
       user.suspendedUntil = null;
     }
 
-    // 🔴 Block soft-deleted users from all authenticated requests
+    // 🔴 
     if (user.deletedAt) {
       return res.status(401).json({ error: 'Not authorized, no token' });
     }
